@@ -205,3 +205,32 @@ describe('scheduled start holds the position (wavvy WVY-1506)', () => {
     expect(player.currentTime).toBeCloseTo(8.5, 9)
   })
 })
+
+/**
+ * wavvy WVY-2018 characterization: the currentTime SETTER on a PLAYING player
+ * restarts it at the context's NOW, even inside a scheduled start's lead. This
+ * is the host's rolling-seek contract — wavvy's seek() re-anchors at now
+ * (master-transport.md "A seek while rolling has NO lead"). Making the setter
+ * hold a still-future scheduled start instead would split every track cursor
+ * from the ruler on a rolling seek; changing this needs WVY-1299 first. The
+ * recorder's first-frame re-seat (which hit this restart) is fixed at its
+ * caller instead: record-plugin-first-frame.test.ts.
+ */
+describe('currentTime setter on a playing player restarts at now (wavvy rolling-seek contract, WVY-2018)', () => {
+  test('a set inside the start lead restarts at now, not at the scheduled when', () => {
+    const { player, ctx } = createPlayer(60)
+    player.currentTime = 8
+    const t0 = ctx.currentTime
+    player.playAt(t0 + 0.09)
+    ctx.advance(0.03)
+    const setAt = ctx.currentTime
+
+    player.currentTime = 12
+
+    expect(player.currentTime).toBe(12)
+    ctx.advance(0.01)
+    // Advancing already: it did NOT hold until t0 + 0.09.
+    expect(player.currentTime).toBeCloseTo(12.01, 9)
+    expect(ctx.createdSources[ctx.createdSources.length - 1].start).toHaveBeenCalledWith(setAt, 12)
+  })
+})

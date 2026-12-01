@@ -417,7 +417,16 @@ class RecordPlugin extends BasePlugin<RecordPluginEvents, RecordPluginOptions> {
             .load('', [this.dataWindow.slice()], duration)
             .then(() => {
               if (this.wavesurfer && this.options.continuousWaveform) {
-                this.wavesurfer.setTime(this.punchInTimeSec + this.computeElapsedMs() / 1000)
+                // wavvy WVY-2018: never re-seat a PLAYING player. The host already
+                // started it on its transport clock (setTime(anchor) + playAt(playWhen),
+                // or the rolling line on a punch-in); the WebAudioPlayer currentTime
+                // setter restarts at the context's NOW, which threw away a future
+                // playAt(when) and ran the recording track's cursor one start lead
+                // ahead of the ruler for the whole take (and after Stop). A paused
+                // player (upstream continuous mode) is still seated.
+                if (!this.wavesurfer.isPlaying()) {
+                  this.wavesurfer.setTime(this.punchInTimeSec + this.computeElapsedMs() / 1000)
+                }
 
                 if (!this.wavesurfer.options.minPxPerSec) {
                   this.wavesurfer.setOptions({
